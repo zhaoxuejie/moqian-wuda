@@ -43,6 +43,7 @@ v1.0 是团队内部自测版，只验证一件事：**"三步选择 → 直接�
 | [docs/01-product-mvp.md](docs/01-product-mvp.md) | 本版要回答的问题、做与不做、用户闭环与三个页面、三个素材库口径、自测评估与打分表、内测额度与验证指标 | 产品、业务负责人 |
 | [docs/02-tech-architecture.md](docs/02-tech-architecture.md) | 结论先行（TL;DR）、系统分层与部署形态、接口契约（异步任务 + 状态枚举）、数据表、素材流水线、版本切换开关、风险与排期 | 架构师、全栈工程师 |
 | [docs/03-prototype-guide.md](docs/03-prototype-guide.md) | 原型页面清单与目的、布局与断点（≥1200 / 768–1199 / <768）、交互与状态、验收要点、接真实数据的替换点 | 产品原型师、前端 |
+| [docs/04-model-image-requirements.md](docs/04-model-image-requirements.md) | 模特图片素材要求：最小交付、构图与姿态、尺寸画质、服装妆造、光线背景、版权与验收清单 | 摄影、素材、产品 |
 
 ## 原型查看方式
 
