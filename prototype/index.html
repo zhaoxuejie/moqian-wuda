@@ -12,8 +12,8 @@
     · ≥1200：顶部导航 + 左选择面板（模特/服装网格/舞蹈网格）+ 右固定组合预览与生成按钮
     · 768–1199：同结构，右栏收窄，网格自适应换行
     · <768：单列堆叠，恢复手机流程（三排横滑 + 底部固定生成栏）
-  页面：① 邀请码进入页 → ② 主选择页 → ③ 结果页 → ④ 我的作品
-  交互：选择切换、按钮置灰、0.8s「正在生成」过渡直达结果（无排队、无进度条、无百分比）、可返回再选。
+  页面：① 邀请码进入页 → ② 主选择页 → ③ 试穿预览 → ④ 结果页 → ⑤ 我的作品
+  交互：选择切换、按钮置灰、生成试穿图（0.8s「正在试穿」）→ 确认后出视频（0.8s），可重试试穿、换装保留模特与舞蹈。
   状态：缺舞蹈不可生成、额度用完、视频缺失（我的作品里有一条示例）。
   生成状态流 v1.0 与 v2.0 共用：时长与文案集中在 GENERATION 配置里，后续只改这两处。
 
@@ -514,6 +514,37 @@ button{font-family:inherit}
 .player.is-missing .player-fig,
 .player.is-missing .player-foot{display:none}
 
+/* 试穿预览（固定模特穿这套，版本号用于重试） */
+.tryon-frame{cursor:default;background:#EDEDEF}
+.tryon-bg{
+  position:absolute;inset:0;
+  background:radial-gradient(92% 62% at 50% 16%,#FBFBFC 0%,#EDEDEF 68%,#E2E2E5 100%);
+}
+.tryon-fig{
+  position:absolute;left:50%;bottom:15%;
+  width:124px;height:180px;
+  transform:translateX(-50%) rotate(var(--tilt,0deg));
+  transition:transform .45s ease;
+  filter:drop-shadow(0 18px 20px rgba(70,55,48,.16));
+}
+.tryon-fig::before{
+  content:"";position:absolute;left:50%;top:0;
+  width:40px;height:40px;border-radius:50%;
+  background:#DDD5D0;transform:translateX(-50%);
+}
+.tryon-fig::after{
+  content:"";position:absolute;left:50%;top:48px;
+  width:96px;height:110px;border-radius:48px 48px 20px 20px;
+  background:var(--fit,#E8DCD5);transform:translateX(-50%);
+}
+.tryon-ver{
+  position:absolute;top:10px;left:10px;z-index:2;
+  font-size:10.5px;font-weight:600;color:#4A403C;
+  background:rgba(255,255,255,.88);
+  padding:3px 9px;border-radius:999px;
+  backdrop-filter:blur(2px);
+}
+
 .result-info{max-width:356px}
 .result-title{margin:0;font-size:22px;font-weight:700;letter-spacing:.01em}
 .result-sub{margin-top:6px;font-size:12.5px;color:var(--ink-3)}
@@ -715,6 +746,7 @@ button{font-family:inherit}
   .result-title{font-size:18px;text-align:center}
   .result-sub{text-align:center}
   .player{width:min(100%,264px);height:auto;margin:6px auto 16px}
+  .tryon-frame{width:min(100%,214px)}
   .result-meta{justify-content:center;margin:14px 0 18px}
   .result-actions{gap:9px}
   .saved-note{text-align:center}
@@ -848,14 +880,14 @@ button{font-family:inherit}
               <span class="summary-meta">9:16 · 含音乐</span>
             </div>
             <button class="btn btn-primary" id="btnGenerate" disabled>请选择舞蹈</button>
-            <p class="action-note">生成约 1 秒，成片自动存入「我的作品」</p>
+            <p class="action-note">先生成试穿图，确认后再出视频</p>
           </div>
         </aside>
 
       </div>
     </section>
 
-    <!-- ③ 生成结果页 -->
+    <!-- ④ 生成结果页 -->
     <section class="screen" id="screen-result">
       <div class="screen-top">
         <button class="back-btn" id="btnResultBack">
@@ -902,7 +934,41 @@ button{font-family:inherit}
       </div>
     </section>
 
-    <!-- ④ 我的作品 -->
+    <!-- ③ 试穿预览：确认后才生成视频 -->
+    <section class="screen" id="screen-tryon">
+      <div class="screen-top">
+        <button class="back-btn" id="btnTryonBack">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 7.5 12l7 6.5"/></svg>
+          返回选择
+        </button>
+        <h2>试穿预览</h2>
+      </div>
+
+      <div class="result-layout">
+        <div class="player-col">
+          <div class="player tryon-frame" id="tryonFrame">
+            <div class="tryon-bg"></div>
+            <div class="tryon-fig"></div>
+            <span class="tryon-ver" id="tryonVer">v1</span>
+            <span class="player-tag">试穿图 · 9:16</span>
+          </div>
+        </div>
+
+        <div class="result-info">
+          <h2 class="result-title">试穿效果</h2>
+          <p class="result-sub">这套满意再生成视频，不满意可以重试</p>
+          <div class="result-meta" id="tryonMeta"></div>
+          <div class="result-actions">
+            <button class="btn btn-primary" id="btnConfirmVideo">确认，生成视频</button>
+            <button class="btn btn-ghost" id="btnRetryTryon">重新试穿</button>
+            <button class="btn btn-ghost" id="btnChangeOutfit">换一套服装</button>
+          </div>
+          <p class="saved-note">重新试穿会生成新版本；换装不影响已选模特和舞蹈。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ⑤ 我的作品 -->
     <section class="screen" id="screen-mine">
       <div class="screen-top">
         <button class="back-btn" id="btnMineBack">
@@ -992,6 +1058,7 @@ button{font-family:inherit}
     outfitId: 'default',
     danceId: null,
     works: SEED_WORKS.map(w => Object.assign({}, w)),
+    lookVersions: {},        // 「模特:服装」→ 试穿版本号
     current: null,
     fresh: false,
     busy: false
@@ -1030,6 +1097,7 @@ button{font-family:inherit}
   const SCREENS = {
     invite: $('#screen-invite'),
     select: $('#screen-select'),
+    tryon:  $('#screen-tryon'),
     result: $('#screen-result'),
     mine:   $('#screen-mine')
   };
@@ -1132,7 +1200,7 @@ button{font-family:inherit}
       btn.textContent = '请选择舞蹈';
     } else {
       btn.disabled = false;
-      btn.textContent = '生成视频';
+      btn.textContent = '生成试穿图';
     }
     updateCredits();
   }
@@ -1227,25 +1295,84 @@ button{font-family:inherit}
      ============================================================ */
   const GENERATION = {
     duration: 800,
-    label: '正在生成',
-    hint: '成片会自动存入「我的作品」'
+    tryon: { label: '正在试穿', hint: '先出试穿图，确认后再生成视频' },
+    video: { label: '正在生成视频', hint: '成片会自动存入「我的作品」' }
   };
 
-  // 接入点 6：v2.0 在这里创建任务并轮询，任务完成时 resolve 成片地址
+  // 接入点 6：v2.0 在这里创建任务并轮询，任务完成时 resolve
   function startGeneration(){
     return new Promise(function(resolve){
       setTimeout(resolve, GENERATION.duration);
     });
   }
 
-  function showGenerating(on){
-    $('#loading').classList.toggle('show', on);
+  function showGenerating(mode){
+    if (mode){
+      const cfg = mode === 'video' ? GENERATION.video : GENERATION.tryon;
+      $('#loadingText').innerHTML = cfg.label + '<span class="dots"><i></i><i></i><i></i></span>';
+      $('#loadingHint').textContent = cfg.hint;
+    }
+    $('#loading').classList.toggle('show', !!mode);
   }
 
+  const lookKey = () => app.modelId + ':' + app.outfitId;
+  const lookVersion = () => app.lookVersions[lookKey()] || 0;
+
+  // 第一步：生成试穿图（不扣额度、不写作品）
   function generate(){
     if (app.busy || app.credits <= 0 || !app.danceId) return;
     app.busy = true;
-    showGenerating(true);
+    showGenerating('tryon');
+
+    startGeneration().then(function(){
+      app.busy = false;
+      showGenerating(false);
+      app.lookVersions[lookKey()] = lookVersion() + 1;
+      enterTryon();
+    });
+  }
+
+  // 重新试穿：版本 +1，占位姿态随之变化
+  function retryTryon(){
+    if (app.busy) return;
+    app.busy = true;
+    showGenerating('tryon');
+
+    startGeneration().then(function(){
+      app.busy = false;
+      showGenerating(false);
+      app.lookVersions[lookKey()] = lookVersion() + 1;
+      enterTryon();
+    });
+  }
+
+  function enterTryon(){
+    const model  = findModel(app.modelId);
+    const outfit = findOutfit(app.outfitId);
+    const dance  = findDance(app.danceId);
+    const v = lookVersion() || 1;
+
+    const frame = $('#tryonFrame');
+    frame.style.setProperty('--fit', outfit.isDefault ? model.grad : outfit.grad);
+    frame.style.setProperty('--tilt', ((v % 3) - 1) * 1.4 + 'deg');
+    $('#tryonVer').textContent = 'v' + v;
+
+    $('#tryonMeta').innerHTML = [
+      '模特 ' + model.name,
+      outfit.name,
+      dance ? dance.name : '',
+      '试穿 v' + v
+    ].filter(Boolean).map(function(t){ return '<span class="chip">' + t + '</span>'; }).join('');
+
+    go('tryon');
+  }
+
+  // 第二步：确认后生成视频（这里才扣额度并写入我的作品）
+  function confirmVideo(){
+    if (app.busy) return;
+    if (app.credits <= 0){ toast('内测次数已用完，联系小助手领取'); return; }
+    app.busy = true;
+    showGenerating('video');
 
     startGeneration().then(function(){
       const dance  = findDance(app.danceId);
@@ -1264,6 +1391,7 @@ button{font-family:inherit}
         modelName: model.name,
         grad: dance.grad,
         createdAt: stamp(),
+        lookVersion: lookVersion() || 1,
         video: true
       };
 
@@ -1298,6 +1426,7 @@ button{font-family:inherit}
       work.outfitName,
       work.danceName,
       work.duration + ' 秒',
+      '试穿版本 v' + (work.lookVersion || 1),
       '9:16'
     ].map(function(t){ return '<span class="chip">' + t + '</span>'; }).join('');
 
@@ -1412,6 +1541,19 @@ button{font-family:inherit}
   $('#btnResultBack').addEventListener('click', function(){ go('select'); });
   $('#btnReselect').addEventListener('click', function(){ go('select'); });
 
+  // 试穿预览页
+  $('#btnTryonBack').addEventListener('click', function(){ go('select'); });
+  $('#btnConfirmVideo').addEventListener('click', confirmVideo);
+  $('#btnRetryTryon').addEventListener('click', retryTryon);
+  $('#btnChangeOutfit').addEventListener('click', function(){
+    go('select');
+    setTimeout(function(){
+      const row = $('#outfitRow');
+      if (row && row.scrollIntoView) row.scrollIntoView({ behavior:'smooth', block:'center' });
+    }, 60);
+    toast('已保留模特与舞蹈，换一套服装再试穿');
+  });
+
   $('#player').addEventListener('click', function(){
     if (player.playing) { pausePlayer(); } else { playPlayer(); }
   });
@@ -1456,6 +1598,7 @@ button{font-family:inherit}
     app.works = SEED_WORKS.map(function(w){ return Object.assign({}, w); });
     app.danceId = null;
     app.outfitId = 'default';
+    app.lookVersions = {};
     renderWorks();
     syncSelection();
     toast('已重置演示数据');
@@ -1464,8 +1607,8 @@ button{font-family:inherit}
   /* ============================================================
      启动
      ============================================================ */
-  $('#loadingText').innerHTML = GENERATION.label + '<span class="dots"><i></i><i></i><i></i></span>';
-  $('#loadingHint').textContent = GENERATION.hint;
+  $('#loadingText').innerHTML = GENERATION.tryon.label + '<span class="dots"><i></i><i></i><i></i></span>';
+  $('#loadingHint').textContent = GENERATION.tryon.hint;
 
   renderModel();
   renderOutfits();
