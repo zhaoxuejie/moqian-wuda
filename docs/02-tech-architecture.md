@@ -222,6 +222,7 @@ flowchart TB
 ### 3.1 实体关系（文字版）
 
 ```
+model 1 ──< model_asset      （全身 / 半身 / 头像三张参考图）
 model 1 ──< outfit          （服装按模特隔离：服装只对某模特成立，不做跨模特复用）
 model 1 ──< combo >── 1 dance
            combo 1 ── 1 video_asset   （成品视频，版本化）
@@ -233,7 +234,7 @@ app_user 1 ──< quota_ledger
 production_batch 1 ──< production_item ── 1 combo
 ```
 
-model / outfit / dance 三张素材表均带 `source`（`official` / `user`）与 `owner_user_id` 两个预留字段，v1.0 恒为 `official` + `NULL`（见 §3.4）。
+model / outfit / dance / model_asset 四张素材表均带 `source`（`official` / `user`）与 `owner_user_id` 两个预留字段，v1.0 恒为 `official` + `NULL`（见 §3.4）。
 
 设计取舍说明：
 - **服装挂在模特下**，不建全局服装库。因为同一套衣服穿在不同模特身上是两次独立生成，跨模特复用只会带来"看着能选其实没片"的坑。首版 1 个模特，成本为 0；将来模特变多，也只是每模特各自维护 6 个状态。
@@ -250,12 +251,48 @@ model / outfit / dance 三张素材表均带 `source`（`official` / `user`）�
 | id | bigserial | PK | |
 | code | varchar(16) | UNIQUE, NOT NULL | 稳定短码，如 `M01`，参与组合 key，**上线后不可改** |
 | name | varchar(32) | NOT NULL | 前台展示名 |
-| cover_url | text | NOT NULL | 封面（CDN 路径） |
 | source | varchar(16) | NOT NULL, DEFAULT 'official' | 素材来源：`official`（官方预制）/ `user`（用户上传，v2.0 才启用，v1.0 恒为 official） |
 | owner_user_id | bigint | FK → app_user, NULL | 仅 `source='user'` 时有值，标记素材归属；v1.0 恒为 NULL |
 | status | varchar(16) | NOT NULL, DEFAULT 'active' | `draft` / `active` / `offline` |
 | sort | int | NOT NULL, DEFAULT 0 | 展示顺序 |
 | created_at / updated_at | timestamptz | NOT NULL | |
+
+> **model 只保留"身份信息"（谁），不再存图片路径。** 封面统一从 `model_asset` 里取 `is_cover=true` 的那一张；同一 model **有且仅有一张** `is_cover`（部分唯一索引 `UNIQUE(model_id) WHERE is_cover` 保证）。接口返回的 `cover` 字段是**派生值**（查询时 JOIN 得到），不是 model 表字段。
+
+#### model_asset（模特参考图：全身 / 半身 / 头像）
+
+| 字段 | 类型 | 约束 | 说明 |
+|---|---|---|---|
+| id | bigserial | PK | |
+| model_id | bigint | FK → model, NOT NULL | 所属模特 |
+| type | varchar(16) | NOT NULL | `full_body` / `half_body` / `headshot` |
+| file_url | text | NOT NULL | 图片在 OSS 的路径（私有读，签发访问） |
+| width / height | int | NOT NULL | 像素尺寸，用于校验与前端占位 |
+| source | varchar(16) | NOT NULL, DEFAULT 'official' | 同 model：`official` / `user`（v1.0 恒为 official） |
+| owner_user_id | bigint | FK → app_user, NULL | 仅 `source='user'` 时有值；v1.0 恒为 NULL |
+| license_note | varchar(256) | NULL | **授权凭证说明**（授权方、范围、期限、凭证编号/存放位置）；official 素材必填 |
+| is_cover | boolean | NOT NULL, DEFAULT false | 是否为该模特的封面；同一 model **只能有一张为 true** |
+| status | varchar(16) | NOT NULL, DEFAULT 'active' | `draft` / `active` / `offline` |
+| created_at | timestamptz | NOT NULL | |
+| **索引** | | `(model_id, type)` | 按模特取图的主查询路径 |
+| **唯一** | | `(model_id, type) WHERE status='active'` | 同一模特同一类型只有一张在用（换图 = 旧图置 offline 再插新图） |
+
+**三张图各自的用途（不是"同一张图三个尺寸"，而是三个不同职责）**
+
+| 类型 | 管什么 | 生成时怎么用 |
+|---|---|---|
+| `full_body` | **身材比例、身高、姿态基准** | 作为主体参考，决定头身比与整体体态；决定 9:16 画幅里的人占多大 |
+| `half_body` | **脸部 + 上半身一致性**（发型、肩颈、衣服领口） | 需要上半身细节或服装上身效果时优先用它 |
+| `headshot` | **脸部身份锚点**（五官、脸型、肤色） | 换装/长时长生成时防止"中途换脸"的锚点；也是按需裁剪脸部参考的来源 |
+
+- **前台模特卡只露封面**（`is_cover=true`，通常是 `full_body` 或 `half_body` 的构图更好的一张），**三张参考图都不直接展示**——它们是生成素材，不是展示物料。
+- **生成链路按需取用**：由适配层根据 `capabilities` 与任务类型选一张或组合（见 §6.9.2 的 `subjectImage`），业务层只传 `model_id`/`combo_key`。
+- **完整性要求**：一个模特要 `status='active'` 对外可选，三张图必须齐备且均 `active`，否则前台不可见（同 §5.2 素材校验）。
+
+**来源与授权**
+
+- `source` 预留给未来用户上传（v2.0）：用户上传的三张图走同一张表，`source='user'` + `owner_user_id`，**仅本人可见**；v1.0 用 CHECK 约束禁止写入 `user`（与 §3.4 一致）。
+- `license_note` 存**授权凭证说明**（谁授权、授权范围、期限、凭证存放位置），不存图片、不存合同正文。官方素材必须有此说明，否则不得上线——模特肖像权是这类产品最容易被投诉的点。
 
 #### outfit（服装）
 
@@ -586,11 +623,12 @@ catalog.yaml（唯一事实源）
 
 - 唯一事实源是仓库里的 `catalog.yaml`（模特/服装/舞蹈的 code、name、封面、舞蹈音轨 key、时长、授权标记）。DB 是运行时权威，二者由 `sync-catalog` 脚本单向同步，**禁止两边手改**。
 - 校验项：code 唯一且格式合法、每模特恰好 1 个原装、`duration_ms` 落在 3000～5000、音轨文件存在且可解码、封面存在。
+- **模特素材按 `model_asset` 校验**：`full_body` / `half_body` / `headshot` 三类各**恰好一张** `active`，且每模特 `is_cover=true` 恰好一张；缺任一张则模特不可 `active`（三张图的职责见 §3.2）。
 
 **② 组合枚举与差集**
 
 - 生成期望 key 全集，与 DB 中 `status='ready'` 求差集，得到本次待生产清单。
-- 输出 `to_produce.jsonl`，每行一个 `combo_key` + 生成参数快照（prompt、seed、参考图、舞蹈动作参考），**参数必须固化并入库**，否则同一条片无法复现、无法申诉。
+- 输出 `to_produce.jsonl`，每行一个 `combo_key` + 生成参数快照（prompt、seed、参考图、舞蹈动作参考），**参数必须固化并入库**，否则同一条片无法复现、无法申诉。模特参考图按 `model_asset.id` + `type` 记录（用的是全身、半身还是头像）。
 
 **③ 批量调用上游（必须离线）**
 
@@ -1113,7 +1151,7 @@ COMMIT
 | 字段 | 说明 |
 |---|---|
 | `comboKey` | 如 `M01-O03-D02`，仅用于日志与产物命名，不下发给厂商 |
-| `subjectImageUrl` | 模特图（签名 URL，TTL 覆盖任务最大时长） |
+| `subjectImage` | 模特参考图：由适配层从 `model_asset` 取（`full_body` 定身材姿态、`half_body` 定脸与上半身、`headshot` 做身份锚点），按 `capabilities` 选一张或组合，业务层不指定类型 |
 | `outfitImageUrl` | 服装图；**原装时为 `null`**（适配层据此决定是否省略该参数） |
 | `danceRef` | 舞蹈参考（视频或动作序列），含时长与帧率元信息 |
 | `durationMs` | 目标时长 3000～5000 |
